@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Sale Dashboard</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6; text-align: center; padding: 20px; }
+        table { margin: 20px auto; border-collapse: collapse; width: 80%; background: white; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        th, td { padding: 15px; border: 1px solid #ddd; text-align: center; }
+        th { background-color: #007bff; color: white; }
+        .out-of-stock { color: red; font-weight: bold; }
+        .in-stock { color: green; font-weight: bold; }
+        .header { margin-bottom: 30px; }
+        .export-btn {font-family: var(--font-mono);font-size: .7rem;letter-spacing: .1em;padding: .5rem 1rem;border-radius: var(--radius);cursor: pointer;border: none;font-weight: 700;transition: opacity .2s, transform .15s;}
+        .export-btn:hover { opacity: .85; transform: translateY(-1px); }
+        .pdf-btn   { background: #ff3d71; color: #fff; }
+
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.23/jspdf.plugin.autotable.min.js"></script>
+</head>
+<body>
+    <div class="header" style="margin-bottom: 30px;">
+        <h1> Flash Sale Live Monitor</h1>
+        <p>Inventory Dashboard</p>
+    </div>
+    <div style="background: #eee; padding: 0 5%; margin-bottom: 20px; border-radius: 8px; display: flex; justify-content: space-around; align-items: flex-start; gap: 30px;">
+    
+    <div style="flex: 2;">
+        <table style="width: 100%; margin: 0; background: white; box-shadow: 0 4px 8px rgba(0,0,0,0.1);">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Product Name</th>
+                        <th>Stock Left</th>
+                        
+                    </tr>
+                </thead>
+                <tbody id="product-table-body">
+                    </tbody>
+            </table>
+            <button class="export-btn pdf-btn" onclick="downloadPDF()">⬇ Download PDF</button>
+            </div>
+            <div style="flex: 1; background: #f8f9fa; padding: 25px; border-radius: 12px; border: 1px solid #dee2e6; position: sticky; top: 20px;">
+                <div style="margin-bottom: 25px; text-align: left;">
+                <h3>Add New Product</h3>
+        <input type="text" id="new-name" placeholder="Product Name">
+        <input type="number" id="new-stock" placeholder="Stock" style="width: 60px;">
+        <button onclick="addProduct()" style="background: #28a745; color: white;">Add</button>
+    </div>
+    <hr style="border: 0; border-top: 1px solid #ccc; margin: 20px 0;">
+
+    <div>
+        <div style="margin-bottom: 25px; text-align: left;">
+        <h3>Quick Buy</h3>
+        <input type="number" id="buy-id" placeholder="Product ID" style="width: 100px;">
+        <button onclick="buyProduct()" style="background: #ffc107; color: black;">Buy Now</button>
+    </div>
+    <hr style="border: 0; border-top: 1px solid #ccc; margin: 20px 0;">
+
+    <div>
+        <div style="margin-bottom: 25px; text-align: left;">
+            <h3>Bulk Stock Update</h3>
+            <input type="number" id="update-id" placeholder="Product ID" style="width: 80px;">
+            <input type="number" id="bulk-stock" placeholder="New Stock" style="width: 80px;">
+            <button onclick="bulkUpdate()" style="background: #17a2b8; color: white;">Update Total</button>
+        </div>
+        
+</div>
+</div>
+
+    
+
+<script>
+    async function downloadPDF() {
+    try {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+
+        // 1. Get current data and timestamp
+        const response = await fetch('/api/products/');
+        const products = await response.json();
+        const timestamp = new Date().toLocaleString();
+
+        doc.autoTable({
+            startY: 30, // Leave space for the header on the first page
+            head: [['ID', 'Product Name', 'Stock Count', 'Total Orders']],
+            body: products.map(p => [p.id, p.name, p.stock_count, p.total_orders || 0]),
+            
+            // This runs for EVERY page generated
+            didDrawPage: function (data) {
+                const pageSize = doc.internal.pageSize;
+                const pageWidth = pageSize.width ? pageSize.width : pageSize.getWidth();
+                const pageHeight = pageSize.height ? pageSize.height : pageSize.getHeight();
+
+                // --- HEADER SECTION ---
+                doc.setFontSize(18);
+                doc.setFont('helvetica', 'bold');
+                doc.setTextColor(40);
+                // Center the text: (PageWidth / 2)
+                doc.text('FLASH SALE REPORT', pageWidth / 2, 15, { align: 'center' });
+
+                // --- FOOTER SECTION ---
+                doc.setFontSize(10);
+                doc.setFont('helvetica', 'italic');
+                doc.setTextColor(150); // Grey color for footer
+
+                // Left side: Timestamp
+                doc.text(`Generated at: ${timestamp}`, data.settings.margin.left, pageHeight - 10);
+
+                // Right side: Page Number
+                const pageNumber = doc.internal.getNumberOfPages();
+                const totalPages = "{total_pages_count_string}"; // Placeholder for total pages
+                doc.text(`Page ${pageNumber}`, pageWidth - data.settings.margin.right - 10, pageHeight - 10);
+            },
+            
+            // Styling to make it look clean
+            headStyles: { fillColor: [44, 62, 80], textColor: 255 },
+            alternateRowStyles: { fillColor: [245, 245, 245] },
+            margin: { top: 25, bottom: 20 }
+        });
+
+        // Save the file
+        doc.save(`Flash_Sale.pdf`);
+
+    } catch (error) {
+        console.error("PDF Error:", error);
+        alert("Error generating PDF: " + error.message);
+    }
+}
+
+
+// 1. ADD PRODUCT TO SQL DATABASE
+async function addProduct() {
+    const name = document.getElementById('new-name').value;
+    const stock = document.getElementById('new-stock').value;
+
+    // We send a POST to the list view (Django handles creation here if set up)
+    // For now, let's assume you have a 'create' endpoint or use the list view
+    const response = await fetch('/api/products/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name, stock_count: parseInt(stock) })
+    });
+
+    if (response.ok) {
+        updateDashboard(); // Refresh the table immediately
+        document.getElementById('new-name').value = '';
+    }
+}
+
+// 2. PURCHASE PRODUCT (REAL-TIME STOCK DROP)
+async function buyProduct() {
+    const id = document.getElementById('buy-id').value;
+    
+    const response = await fetch(`/api/purchase/${id}/`, {
+        method: 'POST'
+    });
+
+    if (response.status === 201) {
+        alert("Purchase Successful!");
+        updateDashboard();
+    } else if (response.status === 409) {
+        alert("Out of Stock!");
+    } else {
+        alert("Product ID not found.");
+    }
+}
+async function bulkUpdate() {
+    const id = document.getElementById('update-id').value;
+    const newStock = document.getElementById('bulk-stock').value;
+
+    const response = await fetch(`/api/update-stock/${id}/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stock_count: newStock })
+    });
+
+    if (response.ok) {
+        alert("Stock updated successfully!");
+        updateDashboard(); // Refresh table to show the new number
+    } else {
+        alert("Update failed. Check Product ID.");
+    }
+}
+async function updateDashboard() {
+    try {
+                // 1. Fetch data from your API
+                const response = await fetch('/api/products/');
+                const data = await response.json();
+
+                // 2. Clear the current table content
+                const tableBody = document.getElementById('product-table-body');
+                tableBody.innerHTML = '';
+
+                // 3. Loop through products and create rows
+                data.forEach(product => {
+                    const stockClass = product.stock_count > 0 ? 'in-stock' : 'out-of-stock';
+                    const row = `
+                        <tr>
+                            <td>${product.id}</td>
+                            <td>${product.name}</td>
+                            <td class="${stockClass}">${product.stock_count}</td>
+                            
+                        </tr>
+                    `;
+                    tableBody.innerHTML += row;
+                });
+            } catch (error) {
+                console.error('Error fetching stock:', error);
+            }
+        }
+
+     
+
+        // Run immediately on load
+        updateDashboard();
+
+        // Refresh every 2000ms (2 seconds)
+        setInterval(updateDashboard, 2000);
+    </script>
+</body>
+</html>
